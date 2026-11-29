@@ -116,7 +116,7 @@ export function LibraryScreen({ onOpenQuiz, onClose }: LibraryScreenProps) {
             return (
               <li key={quiz.id}>
                 <span>
-                  <strong>{quiz.topic}</strong> · {quiz.items.length} questions · {formatDate(quiz.createdAt)}
+                  <strong>{quiz.topic}</strong> · {quiz.items.length} items · {formatDate(quiz.createdAt)}
                   {last ? ` · Last score ${last.score}/${last.total}` : ' · Not taken yet'}
                 </span>
                 <button type="button" onClick={() => onOpenQuiz(quiz)}>{last ? 'Retake' : 'Take'}</button>

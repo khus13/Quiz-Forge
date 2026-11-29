@@ -1,10 +1,11 @@
 import React from 'react';
 import { Award, RotateCcw } from 'lucide-react';
-import type { DifficultyLevel, OptionLabel, QuizQuestion } from '../types/quiz';
+import { countAnswered, isCorrect, isGraded } from '../formats/grading';
+import type { Answer, DifficultyLevel, QuizItem } from '../types/quiz';
 
 interface ScoreSummaryProps {
-  questions: QuizQuestion[];
-  answers: Record<number, OptionLabel>;
+  questions: QuizItem[];
+  answers: Record<number, Answer>;
   onRegenerate: () => void;
   isLoading: boolean;
 }
@@ -21,15 +22,16 @@ export const ScoreSummary: React.FC<ScoreSummaryProps> = ({
   onRegenerate,
   isLoading,
 }) => {
-  const total = questions.length;
-  const answeredCount = questions.filter((q) => answers[q.id] !== undefined).length;
-  const correctCount = questions.filter((q) => answers[q.id] === q.correct_answer).length;
+  const graded = questions.filter(isGraded);
+  const total = graded.length;
+  const answeredCount = countAnswered(graded, answers);
+  const correctCount = graded.filter((q) => isCorrect(q, answers[q.id])).length;
   const percent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
 
   const breakdown = (['easy', 'medium', 'hard'] as DifficultyLevel[])
     .map((level) => {
-      const subset = questions.filter((q) => q.difficulty === level);
-      const correct = subset.filter((q) => answers[q.id] === q.correct_answer).length;
+      const subset = graded.filter((q) => q.difficulty === level);
+      const correct = subset.filter((q) => isCorrect(q, answers[q.id])).length;
       return {
         level,
         label: DIFFICULTY_LABELS[level],

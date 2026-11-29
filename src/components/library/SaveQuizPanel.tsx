@@ -62,7 +62,7 @@ export function SaveQuizPanel({
 
       const saved = await repo.saveQuiz({
         folderId,
-        format: 'mcq',
+        format: payload.format,
         subject: subjectName,
         topic: (payload.topic || topic).trim() || 'Practice Quiz',
         items: payload.quiz,

@@ -22,12 +22,14 @@ import type { SavedQuiz } from './types/library';
 import { MathText } from './components/MathText';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { QuizCard } from './components/QuizCard';
 import { ScoreSummary } from './components/ScoreSummary';
+import { ItemCard } from './components/formats/ItemCard';
 import { SAMPLE_NOTES } from './data/samples';
+import { AVAILABLE_FORMATS, FORMAT_LABELS, countAnswered, normalizeItems } from './formats/grading';
 import type {
+  Answer,
   DifficultyMix,
-  OptionLabel,
+  QuizFormat,
   QuizPayload,
 } from './types/quiz';
 
@@ -54,6 +56,7 @@ function getInitialDarkMode(): boolean {
 function isValidQuizPayload(data: unknown): data is QuizPayload {
   if (!data || typeof data !== 'object') return false;
   const obj = data as Record<string, unknown>;
+  if (typeof obj.format !== 'string') return false;
   if (typeof obj.notes_sufficient !== 'boolean') return false;
   if (!Array.isArray(obj.warnings)) return false;
   if (!Array.isArray(obj.quiz)) return false;
@@ -72,6 +75,7 @@ export default function App() {
   const [savedQuizId, setSavedQuizId] = useState<string | null>(null);
 
   // Input state
+  const [format, setFormat] = useState<QuizFormat>('mcq');
   const [subject, setSubject] = useState('');
   const [topic, setTopic] = useState('');
   const [notes, setNotes] = useState('');
@@ -91,7 +95,7 @@ export default function App() {
   const [loadingStepIndex, setLoadingStepIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [quizData, setQuizData] = useState<QuizPayload | null>(null);
-  const [answers, setAnswers] = useState<Record<number, OptionLabel>>({});
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -206,13 +210,14 @@ export default function App() {
 
     try {
       const token = await getIdToken();
-      const res = await fetch('/api/generate-quiz', {
+      const res = await fetch('/api/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
+          format,
           subject: subject.trim(),
           topic: topic.trim(),
           notes,
@@ -233,30 +238,14 @@ export default function App() {
         return;
       }
 
-      const rawText = payload && typeof payload.raw === 'string' ? payload.raw : '';
-      let parsed: unknown;
-      try {
-        // Strip accidental markdown fences if a model emits them before JSON.parse
-        const cleaned = rawText
-          .replace(/^```(?:json)?\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-        parsed = JSON.parse(cleaned);
-      } catch {
-        setErrorMessage(
-          'We received an unreadable response format from the tutor. Please retry to generate a clean quiz.'
-        );
-        return;
-      }
-
-      if (!isValidQuizPayload(parsed)) {
+      if (!isValidQuizPayload(payload)) {
         setErrorMessage(
           'The generated quiz was missing required fields. Please retry.'
         );
         return;
       }
 
-      setQuizData(parsed);
+      setQuizData({ ...payload, quiz: normalizeItems(payload.quiz, payload.format) });
 
       // On mobile/tablet single-column layout, scroll smoothly to the generated quiz stage
       if (window.innerWidth < 1024) {
@@ -273,7 +262,7 @@ export default function App() {
     }
   };
 
-  const handleSelectAnswer = (questionId: number, choice: OptionLabel) => {
+  const handleSelectAnswer = (questionId: number, choice: Answer) => {
     setAnswers((prev) => {
       if (prev[questionId] !== undefined) return prev;
       return { ...prev, [questionId]: choice };
@@ -285,12 +274,14 @@ export default function App() {
   };
 
   const handleOpenSavedQuiz = (saved: SavedQuiz) => {
+    const savedFormat = saved.format ?? 'mcq';
     setQuizData({
+      format: savedFormat,
       subject: saved.subject,
       topic: saved.topic,
       notes_sufficient: true,
       warnings: [],
-      quiz: saved.items,
+      quiz: normalizeItems(saved.items, savedFormat),
     });
     setAnswers({});
     setSavedQuizId(saved.id);
@@ -304,9 +295,7 @@ export default function App() {
   };
 
   const totalQuestions = quizData?.quiz.length ?? 0;
-  const answeredCount = quizData
-    ? quizData.quiz.filter((q) => answers[q.id] !== undefined).length
-    : 0;
+  const answeredCount = quizData ? countAnswered(quizData.quiz, answers) : 0;
 
   useRecordAttempt(savedQuizId, quizData?.quiz ?? [], answers);
 
@@ -551,8 +540,32 @@ export default function App() {
                 )}
               </div>
 
-              {/* Quiz Options: Count & Difficulty Mix */}
+              {/* Quiz Options: Format, Count & Difficulty Mix */}
               <div className="mt-5 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                {AVAILABLE_FORMATS.length > 1 && (
+                  <div>
+                    <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Quiz format
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
+                      {AVAILABLE_FORMATS.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setFormat(option)}
+                          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            format === option
+                              ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {FORMAT_LABELS[option]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Number of questions
@@ -794,13 +807,13 @@ export default function App() {
 
                 {/* Question Cards */}
                 <div className="space-y-4">
-                  {quizData.quiz.map((q, idx) => (
-                    <QuizCard
-                      key={q.id}
-                      question={q}
+                  {quizData.quiz.map((item, idx) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
                       index={idx}
-                      selectedAnswer={answers[q.id]}
-                      onSelectAnswer={handleSelectAnswer}
+                      answer={answers[item.id]}
+                      onAnswer={handleSelectAnswer}
                     />
                   ))}
                 </div>

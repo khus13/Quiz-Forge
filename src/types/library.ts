@@ -1,6 +1,6 @@
-import type { QuizQuestion } from './quiz';
+import type { QuizFormat, QuizItem } from './quiz';
 
-export type QuizFormat = 'mcq' | 'true_false' | 'fill_blank' | 'flashcard';
+export type { QuizFormat } from './quiz';
 
 export interface Folder {
   id: string;
@@ -14,7 +14,7 @@ export interface SavedQuiz {
   format: QuizFormat;
   subject: string;
   topic: string;
-  items: QuizQuestion[];
+  items: QuizItem[];
   notesPreview: string;
   createdAt: number;
 }

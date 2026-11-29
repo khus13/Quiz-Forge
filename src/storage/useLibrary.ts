@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import type { Folder } from '../types/library';
-import type { OptionLabel, QuizQuestion } from '../types/quiz';
+import { countAnswered, scoreItems } from '../formats/grading';
+import type { Answer, QuizItem } from '../types/quiz';
 import { LocalQuizRepository } from './LocalQuizRepository';
 import { LIBRARY_CHANGED, type QuizRepository } from './QuizRepository';
 
@@ -54,12 +55,12 @@ export function useFolders(repo: QuizRepository | null): Folder[] {
 // Attempts
 export function useRecordAttempt(
   quizId: string | null,
-  questions: QuizQuestion[],
-  answers: Record<number, OptionLabel>
+  items: QuizItem[],
+  answers: Record<number, Answer>
 ) {
   const repo = useRepository();
   const recorded = useRef(false);
-  const answered = questions.filter((q) => answers[q.id] !== undefined).length;
+  const answered = countAnswered(items, answers);
 
   useEffect(() => {
     recorded.current = false;
@@ -71,10 +72,10 @@ export function useRecordAttempt(
 
   useEffect(() => {
     if (!repo || !quizId || recorded.current) return;
-    if (questions.length === 0 || answered < questions.length) return;
+    if (items.length === 0 || answered < items.length) return;
 
     recorded.current = true;
-    const score = questions.filter((q) => answers[q.id] === q.correct_answer).length;
-    void repo.saveAttempt({ quizId, score, total: questions.length, answers, finishedAt: Date.now() });
-  }, [repo, quizId, questions, answers, answered]);
+    const { score, total } = scoreItems(items, answers);
+    void repo.saveAttempt({ quizId, score, total, answers, finishedAt: Date.now() });
+  }, [repo, quizId, items, answers, answered]);
 }
