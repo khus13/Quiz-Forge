@@ -1,5 +1,6 @@
 import type { Answer, OptionLabel, QuizItem } from '../../types/quiz';
 import { QuizCard } from '../QuizCard';
+import { FillBlankCard } from './FillBlankCard';
 import { TrueFalseCard } from './TrueFalseCard';
 
 interface ItemCardProps {
@@ -26,6 +27,15 @@ export function ItemCard({ item, index, answer, onAnswer }: ItemCardProps) {
           item={item}
           index={index}
           answer={typeof answer === 'boolean' ? answer : undefined}
+          onAnswer={onAnswer}
+        />
+      );
+    case 'fill_blank':
+      return (
+        <FillBlankCard
+          item={item}
+          index={index}
+          answer={typeof answer === 'string' ? answer : undefined}
           onAnswer={onAnswer}
         />
       );

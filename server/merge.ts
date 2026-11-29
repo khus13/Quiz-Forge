@@ -17,7 +17,8 @@ export function mergeResults(opts: {
 
   // Validate + dedupe
   for (const { data } of results) {
-    for (const item of data.quiz ?? []) {
+    for (const raw of data.quiz ?? []) {
+      const item = config.normalize ? config.normalize(raw) : raw;
       if (!config.validate(item)) {
         dropped++;
         continue;

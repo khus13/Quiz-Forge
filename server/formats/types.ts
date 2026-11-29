@@ -7,6 +7,7 @@ export interface FormatConfig {
   itemSchema: object;
   rules: string;
   perRequest: number;
+  normalize?: (item: GeneratedItem) => GeneratedItem;
   dedupeKey: (item: GeneratedItem) => string;
   validate: (item: GeneratedItem) => boolean;
 }

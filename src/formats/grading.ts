@@ -8,7 +8,34 @@ export const FORMAT_LABELS: Record<QuizFormat, string> = {
   flashcard: 'Flash Cards',
 };
 
-export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq', 'true_false'];
+export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq', 'true_false', 'fill_blank'];
+
+// Fill in the blank matching
+export const normalizeAnswer = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/\$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.,;:!?]+$/, '')
+    .trim();
+
+function toNumber(value: string): number | null {
+  const clean = value.replace(/,/g, '');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(clean)) return null;
+  return Number(clean);
+}
+
+function matchesBlank(given: string, accepted: string[], tolerance = 0): boolean {
+  const g = normalizeAnswer(given);
+  const gNum = toNumber(g);
+  return accepted.some((acc) => {
+    const a = normalizeAnswer(acc);
+    if (a === g) return true;
+    const aNum = toNumber(a);
+    return gNum !== null && aNum !== null && Math.abs(gNum - aNum) <= tolerance + 1e-9;
+  });
+}
 
 // Grading
 export const isGraded = (item: QuizItem) => item.format !== 'flashcard';
@@ -20,6 +47,8 @@ export function isCorrect(item: QuizItem, answer: Answer | undefined): boolean {
       return answer === item.correct_answer;
     case 'true_false':
       return answer === item.answer;
+    case 'fill_blank':
+      return typeof answer === 'string' && matchesBlank(answer, item.accepted_answers, item.numeric_tolerance);
     default:
       return false;
   }
