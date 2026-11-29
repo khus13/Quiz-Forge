@@ -23,6 +23,7 @@ import { MathText } from './components/MathText';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ScoreSummary } from './components/ScoreSummary';
+import { FlashcardSummary } from './components/formats/FlashcardSummary';
 import { ItemCard } from './components/formats/ItemCard';
 import { SAMPLE_NOTES } from './data/samples';
 import { AVAILABLE_FORMATS, FORMAT_LABELS, countAnswered, normalizeItems } from './formats/grading';
@@ -96,6 +97,7 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [quizData, setQuizData] = useState<QuizPayload | null>(null);
   const [answers, setAnswers] = useState<Record<number, Answer>>({});
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -206,6 +208,7 @@ export default function App() {
     setErrorMessage(null);
     setQuizData(null);
     setAnswers({});
+    setReviewOnly(false);
     setSavedQuizId(null);
 
     try {
@@ -271,6 +274,18 @@ export default function App() {
 
   const handleResetQuizAnswers = () => {
     setAnswers({});
+    setReviewOnly(false);
+  };
+
+  const handleReviewAgain = () => {
+    setAnswers((prev) => {
+      const kept: Record<number, Answer> = {};
+      for (const [id, value] of Object.entries(prev)) {
+        if (value === 'known') kept[Number(id)] = value;
+      }
+      return kept;
+    });
+    setReviewOnly(true);
   };
 
   const handleOpenSavedQuiz = (saved: SavedQuiz) => {
@@ -285,6 +300,7 @@ export default function App() {
     });
     setAnswers({});
     setSavedQuizId(saved.id);
+    setReviewOnly(false);
     setErrorMessage(null);
     setShowLibrary(false);
   };
@@ -296,6 +312,11 @@ export default function App() {
 
   const totalQuestions = quizData?.quiz.length ?? 0;
   const answeredCount = quizData ? countAnswered(quizData.quiz, answers) : 0;
+  const visibleItems = quizData
+    ? reviewOnly
+      ? quizData.quiz.filter((item) => answers[item.id] !== 'known')
+      : quizData.quiz
+    : [];
 
   useRecordAttempt(savedQuizId, quizData?.quiz ?? [], answers);
 
@@ -807,11 +828,11 @@ export default function App() {
 
                 {/* Question Cards */}
                 <div className="space-y-4">
-                  {quizData.quiz.map((item, idx) => (
+                  {visibleItems.map((item) => (
                     <ItemCard
                       key={item.id}
                       item={item}
-                      index={idx}
+                      index={quizData.quiz.indexOf(item)}
                       answer={answers[item.id]}
                       onAnswer={handleSelectAnswer}
                     />
@@ -819,12 +840,24 @@ export default function App() {
                 </div>
 
                 {/* Score Summary */}
-                <ScoreSummary
-                  questions={quizData.quiz}
-                  answers={answers}
-                  onRegenerate={() => void generateQuiz()}
-                  isLoading={isLoading}
-                />
+                {quizData.format === 'flashcard' ? (
+                  <FlashcardSummary
+                    items={quizData.quiz}
+                    answers={answers}
+                    reviewOnly={reviewOnly}
+                    onReviewAgain={handleReviewAgain}
+                    onShowAll={() => setReviewOnly(false)}
+                    onRegenerate={() => void generateQuiz()}
+                    isLoading={isLoading}
+                  />
+                ) : (
+                  <ScoreSummary
+                    questions={quizData.quiz}
+                    answers={answers}
+                    onRegenerate={() => void generateQuiz()}
+                    isLoading={isLoading}
+                  />
+                )}
               </div>
             )}
 

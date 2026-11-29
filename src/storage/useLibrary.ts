@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import type { Folder } from '../types/library';
-import { countAnswered, scoreItems } from '../formats/grading';
+import { countAnswered, progressOf } from '../formats/grading';
 import type { Answer, QuizItem } from '../types/quiz';
 import { LocalQuizRepository } from './LocalQuizRepository';
 import { LIBRARY_CHANGED, type QuizRepository } from './QuizRepository';
@@ -75,7 +75,7 @@ export function useRecordAttempt(
     if (items.length === 0 || answered < items.length) return;
 
     recorded.current = true;
-    const { score, total } = scoreItems(items, answers);
+    const { score, total } = progressOf(items, answers);
     void repo.saveAttempt({ quizId, score, total, answers, finishedAt: Date.now() });
   }, [repo, quizId, items, answers, answered]);
 }

@@ -1,6 +1,7 @@
-import type { Answer, OptionLabel, QuizItem } from '../../types/quiz';
+import type { Answer, FlashcardState, OptionLabel, QuizItem } from '../../types/quiz';
 import { QuizCard } from '../QuizCard';
 import { FillBlankCard } from './FillBlankCard';
+import { FlashCard } from './FlashCard';
 import { TrueFalseCard } from './TrueFalseCard';
 
 interface ItemCardProps {
@@ -36,6 +37,15 @@ export function ItemCard({ item, index, answer, onAnswer }: ItemCardProps) {
           item={item}
           index={index}
           answer={typeof answer === 'string' ? answer : undefined}
+          onAnswer={onAnswer}
+        />
+      );
+    case 'flashcard':
+      return (
+        <FlashCard
+          item={item}
+          index={index}
+          answer={answer === 'known' || answer === 'review' ? (answer as FlashcardState) : undefined}
           onAnswer={onAnswer}
         />
       );

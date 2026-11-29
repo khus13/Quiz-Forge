@@ -1,4 +1,5 @@
 import { fillBlank } from './fillBlank';
+import { flashcard } from './flashcard';
 import { mcq } from './mcq';
 import { trueFalse } from './trueFalse';
 import type { FormatConfig, QuizFormat } from './types';
@@ -8,6 +9,7 @@ export const FORMATS: Partial<Record<QuizFormat, FormatConfig>> = {
   mcq,
   true_false: trueFalse,
   fill_blank: fillBlank,
+  flashcard,
 };
 
 export const isAvailableFormat = (value: unknown): value is QuizFormat =>

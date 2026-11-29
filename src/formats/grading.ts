@@ -8,7 +8,7 @@ export const FORMAT_LABELS: Record<QuizFormat, string> = {
   flashcard: 'Flash Cards',
 };
 
-export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq', 'true_false', 'fill_blank'];
+export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq', 'true_false', 'fill_blank', 'flashcard'];
 
 // Fill in the blank matching
 export const normalizeAnswer = (value: string) =>
@@ -60,6 +60,17 @@ export function scoreItems(items: QuizItem[], answers: Record<number, Answer>) {
     score: graded.filter((item) => isCorrect(item, answers[item.id])).length,
     total: graded.length,
   };
+}
+
+// Flash cards are not graded; progress counts cards marked known
+export function progressOf(items: QuizItem[], answers: Record<number, Answer>) {
+  if (items.length > 0 && items.every((item) => item.format === 'flashcard')) {
+    return {
+      score: items.filter((item) => answers[item.id] === 'known').length,
+      total: items.length,
+    };
+  }
+  return scoreItems(items, answers);
 }
 
 export const countAnswered = (items: QuizItem[], answers: Record<number, Answer>) =>

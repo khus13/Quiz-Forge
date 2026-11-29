@@ -118,7 +118,11 @@ export function LibraryScreen({ onOpenQuiz, onClose }: LibraryScreenProps) {
               <li key={quiz.id}>
                 <span>
                   <strong>{quiz.topic}</strong> · {FORMAT_LABELS[quiz.format] ?? FORMAT_LABELS.mcq} · {quiz.items.length} items · {formatDate(quiz.createdAt)}
-                  {last ? ` · Last score ${last.score}/${last.total}` : ' · Not taken yet'}
+                  {last
+                    ? quiz.format === 'flashcard'
+                      ? ` · Last: ${last.score}/${last.total} known`
+                      : ` · Last score ${last.score}/${last.total}`
+                    : ' · Not taken yet'}
                 </span>
                 <button type="button" onClick={() => onOpenQuiz(quiz)}>{last ? 'Retake' : 'Take'}</button>
                 <button type="button" onClick={() => handleDeleteQuiz(quiz)}>Delete</button>
