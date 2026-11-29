@@ -3,22 +3,34 @@ import {
   AlertCircle,
   BookOpen,
   FileText,
+  FolderOpen,
   Loader2,
+  LogIn,
+  LogOut,
   Moon,
   RefreshCw,
   RotateCcw,
   Sun,
   Upload,
 } from 'lucide-react';
+import { useAuth } from './auth/AuthProvider';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { LibraryScreen } from './components/library/LibraryScreen';
+import { SaveQuizPanel } from './components/library/SaveQuizPanel';
+import { useRecordAttempt } from './storage/useLibrary';
+import type { SavedQuiz } from './types/library';
 import { MathText } from './components/MathText';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { QuizCard } from './components/QuizCard';
 import { ScoreSummary } from './components/ScoreSummary';
+import { FlashcardSummary } from './components/formats/FlashcardSummary';
+import { ItemCard } from './components/formats/ItemCard';
 import { SAMPLE_NOTES } from './data/samples';
+import { AVAILABLE_FORMATS, FORMAT_LABELS, countAnswered, normalizeItems } from './formats/grading';
 import type {
+  Answer,
   DifficultyMix,
-  OptionLabel,
+  QuizFormat,
   QuizPayload,
 } from './types/quiz';
 
@@ -45,6 +57,7 @@ function getInitialDarkMode(): boolean {
 function isValidQuizPayload(data: unknown): data is QuizPayload {
   if (!data || typeof data !== 'object') return false;
   const obj = data as Record<string, unknown>;
+  if (typeof obj.format !== 'string') return false;
   if (typeof obj.notes_sufficient !== 'boolean') return false;
   if (!Array.isArray(obj.warnings)) return false;
   if (!Array.isArray(obj.quiz)) return false;
@@ -54,7 +67,16 @@ function isValidQuizPayload(data: unknown): data is QuizPayload {
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
 
+  // Auth state
+  const { user, enabled: authEnabled, loading: authLoading, logOut, getIdToken } = useAuth();
+  const [showAuth, setShowAuth] = useState(false);
+
+  // Library state
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [savedQuizId, setSavedQuizId] = useState<string | null>(null);
+
   // Input state
+  const [format, setFormat] = useState<QuizFormat>('mcq');
   const [subject, setSubject] = useState('');
   const [topic, setTopic] = useState('');
   const [notes, setNotes] = useState('');
@@ -74,7 +96,8 @@ export default function App() {
   const [loadingStepIndex, setLoadingStepIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [quizData, setQuizData] = useState<QuizPayload | null>(null);
-  const [answers, setAnswers] = useState<Record<number, OptionLabel>>({});
+  const [answers, setAnswers] = useState<Record<number, Answer>>({});
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -185,12 +208,19 @@ export default function App() {
     setErrorMessage(null);
     setQuizData(null);
     setAnswers({});
+    setReviewOnly(false);
+    setSavedQuizId(null);
 
     try {
-      const res = await fetch('/api/generate-quiz', {
+      const token = await getIdToken();
+      const res = await fetch('/api/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
+          format,
           subject: subject.trim(),
           topic: topic.trim(),
           notes,
@@ -211,30 +241,14 @@ export default function App() {
         return;
       }
 
-      const rawText = payload && typeof payload.raw === 'string' ? payload.raw : '';
-      let parsed: unknown;
-      try {
-        // Strip accidental markdown fences if a model emits them before JSON.parse
-        const cleaned = rawText
-          .replace(/^```(?:json)?\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-        parsed = JSON.parse(cleaned);
-      } catch {
-        setErrorMessage(
-          'We received an unreadable response format from the tutor. Please retry to generate a clean quiz.'
-        );
-        return;
-      }
-
-      if (!isValidQuizPayload(parsed)) {
+      if (!isValidQuizPayload(payload)) {
         setErrorMessage(
           'The generated quiz was missing required fields. Please retry.'
         );
         return;
       }
 
-      setQuizData(parsed);
+      setQuizData({ ...payload, quiz: normalizeItems(payload.quiz, payload.format) });
 
       // On mobile/tablet single-column layout, scroll smoothly to the generated quiz stage
       if (window.innerWidth < 1024) {
@@ -251,7 +265,7 @@ export default function App() {
     }
   };
 
-  const handleSelectAnswer = (questionId: number, choice: OptionLabel) => {
+  const handleSelectAnswer = (questionId: number, choice: Answer) => {
     setAnswers((prev) => {
       if (prev[questionId] !== undefined) return prev;
       return { ...prev, [questionId]: choice };
@@ -260,6 +274,35 @@ export default function App() {
 
   const handleResetQuizAnswers = () => {
     setAnswers({});
+    setReviewOnly(false);
+  };
+
+  const handleReviewAgain = () => {
+    setAnswers((prev) => {
+      const kept: Record<number, Answer> = {};
+      for (const [id, value] of Object.entries(prev)) {
+        if (value === 'known') kept[Number(id)] = value;
+      }
+      return kept;
+    });
+    setReviewOnly(true);
+  };
+
+  const handleOpenSavedQuiz = (saved: SavedQuiz) => {
+    const savedFormat = saved.format ?? 'mcq';
+    setQuizData({
+      format: savedFormat,
+      subject: saved.subject,
+      topic: saved.topic,
+      notes_sufficient: true,
+      warnings: [],
+      quiz: normalizeItems(saved.items, savedFormat),
+    });
+    setAnswers({});
+    setSavedQuizId(saved.id);
+    setReviewOnly(false);
+    setErrorMessage(null);
+    setShowLibrary(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -268,9 +311,14 @@ export default function App() {
   };
 
   const totalQuestions = quizData?.quiz.length ?? 0;
-  const answeredCount = quizData
-    ? quizData.quiz.filter((q) => answers[q.id] !== undefined).length
-    : 0;
+  const answeredCount = quizData ? countAnswered(quizData.quiz, answers) : 0;
+  const visibleItems = quizData
+    ? reviewOnly
+      ? quizData.quiz.filter((item) => answers[item.id] !== 'known')
+      : quizData.quiz
+    : [];
+
+  useRecordAttempt(savedQuizId, quizData?.quiz ?? [], answers);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -286,6 +334,40 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton />
+            {authEnabled && !authLoading && (
+              user ? (
+                <>
+                  <span className="hidden text-sm text-slate-600 sm:inline dark:text-slate-300">
+                    {user.displayName || user.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLibrary(true)}
+                    aria-label="My quizzes"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void logOut()}
+                    aria-label="Log out"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAuth(true)}
+                  aria-label="Log in"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <LogIn className="h-4 w-4" />
+                </button>
+              )
+            )}
             <button
               type="button"
               onClick={() => setIsDark((prev) => !prev)}
@@ -300,8 +382,20 @@ export default function App() {
 
       <OfflineIndicator />
 
+      {showAuth && (
+        <div className="auth-temp mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <AuthScreen onDone={() => setShowAuth(false)} onCancel={() => setShowAuth(false)} />
+        </div>
+      )}
+
+      {showLibrary && user && !showAuth && (
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <LibraryScreen onOpenQuiz={handleOpenSavedQuiz} onClose={() => setShowLibrary(false)} />
+        </div>
+      )}
+
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main hidden={showAuth || (showLibrary && !!user)} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {/* Intro Hero Header */}
         <section className="mb-6 border-b border-slate-200 pb-6 dark:border-slate-800">
           <h1 className="max-w-2xl text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100 [text-wrap:balance]">
@@ -467,8 +561,32 @@ export default function App() {
                 )}
               </div>
 
-              {/* Quiz Options: Count & Difficulty Mix */}
+              {/* Quiz Options: Format, Count & Difficulty Mix */}
               <div className="mt-5 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                {AVAILABLE_FORMATS.length > 1 && (
+                  <div>
+                    <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Quiz format
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
+                      {AVAILABLE_FORMATS.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setFormat(option)}
+                          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            format === option
+                              ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {FORMAT_LABELS[option]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Number of questions
@@ -678,6 +796,15 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    <SaveQuizPanel
+                      payload={quizData}
+                      subject={subject}
+                      topic={topic}
+                      notes={notes}
+                      savedQuizId={savedQuizId}
+                      onSaved={(saved) => setSavedQuizId(saved.id)}
+                      onLoginRequired={() => setShowAuth(true)}
+                    />
                     {answeredCount > 0 && (
                       <button
                         type="button"
@@ -701,24 +828,36 @@ export default function App() {
 
                 {/* Question Cards */}
                 <div className="space-y-4">
-                  {quizData.quiz.map((q, idx) => (
-                    <QuizCard
-                      key={q.id}
-                      question={q}
-                      index={idx}
-                      selectedAnswer={answers[q.id]}
-                      onSelectAnswer={handleSelectAnswer}
+                  {visibleItems.map((item) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      index={quizData.quiz.indexOf(item)}
+                      answer={answers[item.id]}
+                      onAnswer={handleSelectAnswer}
                     />
                   ))}
                 </div>
 
                 {/* Score Summary */}
-                <ScoreSummary
-                  questions={quizData.quiz}
-                  answers={answers}
-                  onRegenerate={() => void generateQuiz()}
-                  isLoading={isLoading}
-                />
+                {quizData.format === 'flashcard' ? (
+                  <FlashcardSummary
+                    items={quizData.quiz}
+                    answers={answers}
+                    reviewOnly={reviewOnly}
+                    onReviewAgain={handleReviewAgain}
+                    onShowAll={() => setReviewOnly(false)}
+                    onRegenerate={() => void generateQuiz()}
+                    isLoading={isLoading}
+                  />
+                ) : (
+                  <ScoreSummary
+                    questions={quizData.quiz}
+                    answers={answers}
+                    onRegenerate={() => void generateQuiz()}
+                    isLoading={isLoading}
+                  />
+                )}
               </div>
             )}
 

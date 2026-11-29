@@ -53,6 +53,13 @@ Open `.env` and set your key:
 GEMINI_API_KEY="your_api_key_here"
 ```
 
+Login is optional for running the app. Without the Firebase values, QuizForge runs in guest mode and the login button is hidden. To enable login:
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. Go to **Authentication > Sign-in method** and enable **Email/Password** and **Google**.
+3. Go to **Project settings > General > Your apps**, add a Web app, and copy `apiKey`, `authDomain`, `projectId` and `appId` into the `VITE_FIREBASE_*` values in `.env`.
+4. Set `FIREBASE_PROJECT_ID` to the same project ID.
+
 Start the app:
 ```bash
 npm run dev
@@ -80,7 +87,13 @@ The install button and offline mode work in the production build (the service wo
 
 ### Project layout
 ```
-server.ts              Express API + Gemini calls
+server/
+  index.ts             Express setup and routes (POST /api/generate)
+  gemini.ts            Gemini client, shared prompt, model fallback
+  plan.ts              Difficulty plan, chunking, prompt
+  merge.ts             Validate, dedupe and merge chunk results
+  auth.ts              Firebase token check and daily limits
+  formats/             One file per quiz format (schema + rules)
 vite.config.ts         Vite, Tailwind, PWA setup
 src/
   App.tsx              Main screen
@@ -105,7 +118,7 @@ QuizForge currently has **one screen** and one quiz format (multiple choice). No
 | 1 | **Login / Sign Up** | Let students sign in to keep quizzes and progress | Auth provider (for example Firebase Auth, Supabase Auth, or Auth.js), login page, protected routes, session handling |
 | 2 | **Create Account** | Registration and profile setup | Form with name, email, password, and confirmation; validation; email verification; password reset |
 | 3 | **Folder for each subject** | Organize saved quizzes by subject (Algebra, Calculus, Circuits, ...) | Create, rename, and delete folders; save a generated quiz into a folder; list, reopen, and retake. Start with `localStorage`, then move to a database tied to the account. The existing Subject field can pick the default folder |
-| 4 | **Flash Cards** | Front/back study cards with flip and "known / review again" | New quiz format, schema in `server.ts`, `FlashCard` component |
+| 4 | **Flash Cards** | Front/back study cards with flip and "known / review again" | New quiz format, schema in `server/formats/`, `FlashCard` component |
 | 5 | **True or False** | Quick statement-based checks | New schema (statement + true/false + short explanation), `TrueFalseCard` component |
 | 6 | **Fill in the Blanks** | Recall practice with typed answers | New schema (sentence with blank + accepted answers), answer normalization (case, spaces, equivalent forms), `FillBlankCard` component |
 
@@ -144,4 +157,4 @@ For items 4 to 6, the work is the same pattern: add a **format selector** to the
 ## 5. Security notes
 - Keep `.env` out of Git. Only `.env.example` should be committed.
 - If an API key is ever shown in a screenshot, chat, or commit, revoke it in Google AI Studio and create a new one.
-- The key is read only in `server.ts` through `process.env.GEMINI_API_KEY`.
+- The key is read only in `server/gemini.ts` through `process.env.GEMINI_API_KEY`.
