@@ -53,6 +53,13 @@ Open `.env` and set your key:
 GEMINI_API_KEY="your_api_key_here"
 ```
 
+Login is optional for running the app. Without the Firebase values, QuizForge runs in guest mode and the login button is hidden. To enable login:
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. Go to **Authentication > Sign-in method** and enable **Email/Password** and **Google**.
+3. Go to **Project settings > General > Your apps**, add a Web app, and copy `apiKey`, `authDomain`, `projectId` and `appId` into the `VITE_FIREBASE_*` values in `.env`.
+4. Set `FIREBASE_PROJECT_ID` to the same project ID.
+
 Start the app:
 ```bash
 npm run dev

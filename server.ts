@@ -8,6 +8,7 @@ import {
   HarmCategory,
   Type,
 } from '@google/genai';
+import { dailyLimit, optionalAuth } from './server/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -324,9 +325,10 @@ function mergeResults(
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
-  app.post('/api/generate-quiz', async (req, res) => {
+  app.post('/api/generate-quiz', optionalAuth, dailyLimit, async (req, res) => {
     const startedAt = Date.now();
 
     try {

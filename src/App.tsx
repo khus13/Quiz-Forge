@@ -4,12 +4,16 @@ import {
   BookOpen,
   FileText,
   Loader2,
+  LogIn,
+  LogOut,
   Moon,
   RefreshCw,
   RotateCcw,
   Sun,
   Upload,
 } from 'lucide-react';
+import { useAuth } from './auth/AuthProvider';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { MathText } from './components/MathText';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -53,6 +57,10 @@ function isValidQuizPayload(data: unknown): data is QuizPayload {
 
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
+
+  // Auth state
+  const { user, enabled: authEnabled, loading: authLoading, logOut, getIdToken } = useAuth();
+  const [showAuth, setShowAuth] = useState(false);
 
   // Input state
   const [subject, setSubject] = useState('');
@@ -187,9 +195,13 @@ export default function App() {
     setAnswers({});
 
     try {
+      const token = await getIdToken();
       const res = await fetch('/api/generate-quiz', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           subject: subject.trim(),
           topic: topic.trim(),
@@ -286,6 +298,32 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton />
+            {authEnabled && !authLoading && (
+              user ? (
+                <>
+                  <span className="hidden text-sm text-slate-600 sm:inline dark:text-slate-300">
+                    {user.displayName || user.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void logOut()}
+                    aria-label="Log out"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAuth(true)}
+                  aria-label="Log in"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <LogIn className="h-4 w-4" />
+                </button>
+              )
+            )}
             <button
               type="button"
               onClick={() => setIsDark((prev) => !prev)}
@@ -300,8 +338,14 @@ export default function App() {
 
       <OfflineIndicator />
 
+      {showAuth && (
+        <div className="auth-temp mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <AuthScreen onDone={() => setShowAuth(false)} onCancel={() => setShowAuth(false)} />
+        </div>
+      )}
+
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main hidden={showAuth} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {/* Intro Hero Header */}
         <section className="mb-6 border-b border-slate-200 pb-6 dark:border-slate-800">
           <h1 className="max-w-2xl text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100 [text-wrap:balance]">
