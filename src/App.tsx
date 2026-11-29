@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BookOpen,
   FileText,
+  FolderOpen,
   Loader2,
   LogIn,
   LogOut,
@@ -14,6 +15,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from './auth/AuthProvider';
 import { AuthScreen } from './components/auth/AuthScreen';
+import { LibraryScreen } from './components/library/LibraryScreen';
+import { SaveQuizPanel } from './components/library/SaveQuizPanel';
+import { useRecordAttempt } from './storage/useLibrary';
+import type { SavedQuiz } from './types/library';
 import { MathText } from './components/MathText';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -61,6 +66,10 @@ export default function App() {
   // Auth state
   const { user, enabled: authEnabled, loading: authLoading, logOut, getIdToken } = useAuth();
   const [showAuth, setShowAuth] = useState(false);
+
+  // Library state
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [savedQuizId, setSavedQuizId] = useState<string | null>(null);
 
   // Input state
   const [subject, setSubject] = useState('');
@@ -193,6 +202,7 @@ export default function App() {
     setErrorMessage(null);
     setQuizData(null);
     setAnswers({});
+    setSavedQuizId(null);
 
     try {
       const token = await getIdToken();
@@ -274,6 +284,20 @@ export default function App() {
     setAnswers({});
   };
 
+  const handleOpenSavedQuiz = (saved: SavedQuiz) => {
+    setQuizData({
+      subject: saved.subject,
+      topic: saved.topic,
+      notes_sufficient: true,
+      warnings: [],
+      quiz: saved.items,
+    });
+    setAnswers({});
+    setSavedQuizId(saved.id);
+    setErrorMessage(null);
+    setShowLibrary(false);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void generateQuiz();
@@ -283,6 +307,8 @@ export default function App() {
   const answeredCount = quizData
     ? quizData.quiz.filter((q) => answers[q.id] !== undefined).length
     : 0;
+
+  useRecordAttempt(savedQuizId, quizData?.quiz ?? [], answers);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -304,6 +330,14 @@ export default function App() {
                   <span className="hidden text-sm text-slate-600 sm:inline dark:text-slate-300">
                     {user.displayName || user.email}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLibrary(true)}
+                    aria-label="My quizzes"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => void logOut()}
@@ -344,8 +378,14 @@ export default function App() {
         </div>
       )}
 
+      {showLibrary && user && !showAuth && (
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <LibraryScreen onOpenQuiz={handleOpenSavedQuiz} onClose={() => setShowLibrary(false)} />
+        </div>
+      )}
+
       {/* Main Content */}
-      <main hidden={showAuth} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main hidden={showAuth || (showLibrary && !!user)} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {/* Intro Hero Header */}
         <section className="mb-6 border-b border-slate-200 pb-6 dark:border-slate-800">
           <h1 className="max-w-2xl text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100 [text-wrap:balance]">
@@ -722,6 +762,15 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    <SaveQuizPanel
+                      payload={quizData}
+                      subject={subject}
+                      topic={topic}
+                      notes={notes}
+                      savedQuizId={savedQuizId}
+                      onSaved={(saved) => setSavedQuizId(saved.id)}
+                      onLoginRequired={() => setShowAuth(true)}
+                    />
                     {answeredCount > 0 && (
                       <button
                         type="button"
