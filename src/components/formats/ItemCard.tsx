@@ -1,5 +1,6 @@
 import type { Answer, OptionLabel, QuizItem } from '../../types/quiz';
 import { QuizCard } from '../QuizCard';
+import { TrueFalseCard } from './TrueFalseCard';
 
 interface ItemCardProps {
   item: QuizItem;
@@ -17,6 +18,15 @@ export function ItemCard({ item, index, answer, onAnswer }: ItemCardProps) {
           index={index}
           selectedAnswer={answer as OptionLabel | undefined}
           onSelectAnswer={onAnswer}
+        />
+      );
+    case 'true_false':
+      return (
+        <TrueFalseCard
+          item={item}
+          index={index}
+          answer={typeof answer === 'boolean' ? answer : undefined}
+          onAnswer={onAnswer}
         />
       );
     default:

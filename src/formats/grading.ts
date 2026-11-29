@@ -8,7 +8,7 @@ export const FORMAT_LABELS: Record<QuizFormat, string> = {
   flashcard: 'Flash Cards',
 };
 
-export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq'];
+export const AVAILABLE_FORMATS: QuizFormat[] = ['mcq', 'true_false'];
 
 // Grading
 export const isGraded = (item: QuizItem) => item.format !== 'flashcard';
@@ -18,6 +18,8 @@ export function isCorrect(item: QuizItem, answer: Answer | undefined): boolean {
   switch (item.format) {
     case 'mcq':
       return answer === item.correct_answer;
+    case 'true_false':
+      return answer === item.answer;
     default:
       return false;
   }

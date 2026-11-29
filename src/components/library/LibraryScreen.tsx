@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { FORMAT_LABELS } from '../../formats/grading';
 import { useFolders, useLibraryVersion, useRepository } from '../../storage/useLibrary';
 import type { Attempt, SavedQuiz } from '../../types/library';
 
@@ -116,7 +117,7 @@ export function LibraryScreen({ onOpenQuiz, onClose }: LibraryScreenProps) {
             return (
               <li key={quiz.id}>
                 <span>
-                  <strong>{quiz.topic}</strong> · {quiz.items.length} items · {formatDate(quiz.createdAt)}
+                  <strong>{quiz.topic}</strong> · {FORMAT_LABELS[quiz.format] ?? FORMAT_LABELS.mcq} · {quiz.items.length} items · {formatDate(quiz.createdAt)}
                   {last ? ` · Last score ${last.score}/${last.total}` : ' · Not taken yet'}
                 </span>
                 <button type="button" onClick={() => onOpenQuiz(quiz)}>{last ? 'Retake' : 'Take'}</button>
