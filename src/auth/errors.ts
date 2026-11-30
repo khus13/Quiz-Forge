@@ -11,6 +11,11 @@ const MESSAGES: Record<string, string> = {
   'auth/network-request-failed': 'Network error. Check your connection and try again.',
   'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
   'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Allow popups and try again.',
+  'auth/operation-not-allowed':
+    'This sign-in method is disabled in Firebase. Enable Google or Email/Password under Authentication > Sign-in method.',
+  'auth/unauthorized-domain':
+    'This website is not authorized in Firebase. Add localhost under Authentication > Settings > Authorized domains.',
+  'auth/invalid-api-key': 'The Firebase API key is invalid. Check the web app settings in .env.',
   'auth/user-disabled': 'This account has been disabled.',
 };
 

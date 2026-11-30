@@ -69,7 +69,22 @@ export default function App() {
 
   // Auth state
   const { user, enabled: authEnabled, loading: authLoading, logOut, getIdToken } = useAuth();
-  const [showAuth, setShowAuth] = useState(false);
+  const [showAuth, setShowAuth] = useState(true);
+  const [authGateReady, setAuthGateReady] = useState(false);
+  const initialAuthCheck = useRef(false);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!initialAuthCheck.current) {
+      initialAuthCheck.current = true;
+      setShowAuth(!user);
+    } else if (!user) {
+      setShowAuth(true);
+    }
+    setAuthGateReady(true);
+  }, [authLoading, user]);
+
+  const authPageVisible = !authGateReady || showAuth;
 
   // Library state
   const [showLibrary, setShowLibrary] = useState(false);
@@ -87,6 +102,7 @@ export default function App() {
   // File upload feedback
   const [fileError, setFileError] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const notesTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const quizStageRef = useRef<HTMLDivElement | null>(null);
@@ -127,9 +143,10 @@ export default function App() {
   const isNotesEmpty = notes.trim().length === 0;
   const isNotesTooLong = notesLength > MAX_NOTES_CHARS;
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError(null);
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     if (file.size > MAX_FILE_BYTES) {
@@ -137,20 +154,35 @@ export default function App() {
         `File "${file.name}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Maximum allowed size is 10 MB.`
       );
       setUploadedFileName(null);
-      e.target.value = '';
+      input.value = '';
       return;
     }
 
-    if (file.type && !file.type.startsWith('text/') && !file.name.toLowerCase().endsWith('.txt')) {
-      setFileError('Only plain text (.txt) files are supported.');
+    const lowerFileName = file.name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lowerFileName.endsWith('.pdf');
+    const isText = file.type.startsWith('text/') || lowerFileName.endsWith('.txt');
+    if (!isPdf && !isText) {
+      setFileError('Choose a PDF (.pdf) or plain text (.txt) file.');
       setUploadedFileName(null);
-      e.target.value = '';
+      input.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = typeof reader.result === 'string' ? reader.result : '';
+    setIsReadingFile(true);
+    try {
+      let content: string;
+      if (isPdf) {
+        const { extractPdfText } = await import('./lib/extractPdfText');
+        content = await extractPdfText(file);
+        if (!content.trim()) {
+          throw new Error(
+            'No selectable text was found. This may be a scanned PDF; use a text-searchable PDF or paste OCR text.'
+          );
+        }
+      } else {
+        content = await file.text();
+      }
+
       setNotes(content);
       setUploadedFileName(file.name);
       if (content.length > MAX_NOTES_CHARS) {
@@ -158,12 +190,14 @@ export default function App() {
           `Loaded ${content.length.toLocaleString()} characters. Please trim to ${MAX_NOTES_CHARS.toLocaleString()} characters or fewer before generating.`
         );
       }
-    };
-    reader.onerror = () => {
-      setFileError('Could not read the selected file. Please try pasting your notes directly.');
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'The file could not be decoded.';
+      setFileError(`Could not read "${file.name}". ${detail}`);
       setUploadedFileName(null);
-    };
-    reader.readAsText(file);
+      input.value = '';
+    } finally {
+      setIsReadingFile(false);
+    }
   };
 
   const handleLoadSample = (sampleId: string) => {
@@ -189,7 +223,7 @@ export default function App() {
   };
 
   const generateQuiz = async () => {
-    if (isLoading) return;
+    if (isLoading || isReadingFile) return;
 
     if (isNotesEmpty) {
       setErrorMessage('Please paste or upload your lecture notes before generating a quiz.');
@@ -334,7 +368,7 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton />
-            {authEnabled && !authLoading && (
+            {!authPageVisible && authEnabled && !authLoading && (
               user ? (
                 <>
                   <span className="hidden text-sm text-slate-600 sm:inline dark:text-slate-300">
@@ -382,11 +416,19 @@ export default function App() {
 
       <OfflineIndicator />
 
-      {showAuth && (
-        <div className="auth-temp mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          <AuthScreen onDone={() => setShowAuth(false)} onCancel={() => setShowAuth(false)} />
+      {!authGateReady ? (
+        <div
+          role="status"
+          className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center gap-3 px-4 py-8 text-sm text-slate-600 dark:text-slate-300 sm:px-6"
+        >
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Checking your sign-in…
         </div>
-      )}
+      ) : showAuth ? (
+        <div className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-8 sm:px-6 lg:py-12">
+          <AuthScreen onDone={() => setShowAuth(false)} />
+        </div>
+      ) : null}
 
       {showLibrary && user && !showAuth && (
         <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
@@ -395,7 +437,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main hidden={showAuth || (showLibrary && !!user)} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main hidden={authPageVisible || (showLibrary && !!user)} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {/* Intro Hero Header */}
         <section className="mb-6 border-b border-slate-200 pb-6 dark:border-slate-800">
           <h1 className="max-w-2xl text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-100 [text-wrap:balance]">
@@ -425,7 +467,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleClearNotes}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                    disabled={isReadingFile}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   >
                     Clear
                   </button>
@@ -443,7 +486,8 @@ export default function App() {
                       key={sample.id}
                       type="button"
                       onClick={() => handleLoadSample(sample.id)}
-                      className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-sky-500/60 dark:hover:bg-slate-800 dark:hover:text-sky-300"
+                      disabled={isReadingFile}
+                      className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-sky-500/60 dark:hover:bg-slate-800 dark:hover:text-sky-300"
                     >
                       {sample.label}
                     </button>
@@ -520,24 +564,37 @@ export default function App() {
                     setNotes(e.target.value);
                     if (fileError) setFileError(null);
                   }}
+                  disabled={isReadingFile}
                   placeholder="Paste definitions, formulas, theorems, and worked examples from your lecture notes..."
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-500 dark:focus:bg-slate-950"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none disabled:cursor-wait disabled:opacity-70 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-500 dark:focus:bg-slate-950"
                 />
 
-                {/* Optional .txt Upload */}
+                {/* Optional notes upload */}
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                   <label
-                    htmlFor="txt-upload"
-                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-within:outline-2 focus-within:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    htmlFor="notes-upload"
+                    aria-disabled={isReadingFile}
+                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors focus-within:outline-2 focus-within:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 ${
+                      isReadingFile
+                        ? 'cursor-wait opacity-70'
+                        : 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
                   >
-                    <Upload className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                    <span>Upload .txt file (max 10 MB)</span>
+                    {isReadingFile ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                    )}
+                    <span aria-live="polite">
+                      {isReadingFile ? 'Reading file…' : 'Upload .txt or PDF (max 10 MB)'}
+                    </span>
                     <input
                       ref={fileInputRef}
-                      id="txt-upload"
+                      id="notes-upload"
                       type="file"
-                      accept=".txt,text/plain"
+                      accept=".txt,text/plain,.pdf,application/pdf"
                       onChange={handleFileUpload}
+                      disabled={isReadingFile}
                       className="sr-only"
                     />
                   </label>
@@ -642,8 +699,8 @@ export default function App() {
                     </label>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {hardMathMode
-                        ? 'Using Gemini 2.5 Pro for multi-step derivations'
-                        : 'Using Gemini 2.5 Flash (faster, lighter)'}
+                        ? 'gemini-3.8-flash (fallbacks: gemini-3.1-pro-preview, gemini-3.6-flash)'
+                        : 'gemini-3.6-flash (fallbacks: gemini-3.5-flash, gemini-3.1-flash-lite)'}
                     </p>
                   </div>
                   <button
@@ -668,7 +725,7 @@ export default function App() {
               {/* Generate CTA */}
               <button
                 type="submit"
-                disabled={isLoading || isNotesTooLong}
+                disabled={isLoading || isNotesTooLong || isReadingFile}
                 className="mt-5 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isLoading ? (

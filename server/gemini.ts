@@ -11,7 +11,7 @@ import type { FormatConfig, GeneratedItem } from './formats/types';
 const REQUEST_TIMEOUT_MS = 40_000;
 
 export const FLASH_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
-export const HARD_MATH_MODELS = ['gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+export const HARD_MATH_MODELS = ['gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-3.6-flash'];
 
 export const THINKING_NORMAL = 'low';
 export const THINKING_HARD_MATH = 'medium';
